@@ -27,10 +27,28 @@ figcaption{font-size:15px;color:#c3d4e7}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;text-align:right;font-size:clamp(13px,3vw,15px);margin:12px 0}td,th{padding:4px;border-bottom:1px solid var(--line)}th{color:var(--accent)}caption{text-align:left;color:#ffbf55;padding:5px 0}
 nav button{color:var(--accent);background:transparent;border:0}nav button:hover{background:var(--panel)}.lesson .row{margin-top:10px}
 @media(max-width:750px){nav button{flex:1;padding:10px 4px}.brand{font-size:17px}header{gap:6px}}
+.entry{display:grid;grid-template-columns:1fr minmax(90px,30%);align-items:center;gap:8px;margin:10px 0;color:#e0e9f7;font-size:15px}
+.entry input,#setup input{min-width:0;width:100%;font-size:16px}
+input[aria-invalid=true]{border-color:#ff7587}input[aria-invalid=false]{border-color:var(--accent)}
+#setup input{margin:4px 0 12px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#091320;padding:15px}
+@media(max-width:470px){nav button{font-size:13px}nav{gap:0}}
+
+#setup a{padding:0;color:var(--accent);background:none;border:none}#setup li{margin:12px 0}
 </style>
-<main><header><div class="brand"><b>RB</b> Trading Lab</div><nav><button onclick="selectDay(next())">Мой курс</button><button onclick="paStart()">Price Action</button></nav>
+<main><header><div class="brand"><b>RB</b> Trading Lab</div><nav><button onclick="selectDay(next())">Мой курс</button><button onclick="paStart()">Price Action</button><button onclick="practiceLab()">Тренажёр</button></nav>
 <button id=syncState onclick="$('panel').hidden=!$('panel').hidden">Облако…</button></header><article id=panel hidden style="margin:16px 0"><h2>Синхронизация</h2>
-<p id=help hidden>Для подключения открой инструкцию в файле CLOUD.txt из архива. Пока доступно локальное сохранение.</p>
+<div id=help hidden><p>Данные пока в этом браузере. Скачай копию до подключения. Настройка выполняется один раз с компьютера.</p>
+<details id=setup><summary>Настроить Firebase с нуля</summary>
+<ol><li>В <a href="https://console.firebase.google.com/" target="_blank" rel="noopener">Firebase Console</a> создай отдельный проект и добавь веб-приложение. Hosting не нужен.</li>
+<li>В Authentication включи Email/Password. Добавь пользователя в Users. Скопируй UID. В Settings → Authorized domains добавь yevheniy-smovzh.github.io.</li>
+<li>Создай Cloud Firestore в режиме Production, база (default). В настройках веб-приложения найди firebaseConfig. Заполни поля ниже. Пароли и приватные ключи сюда не вводи.</li></ol>
+<label>projectId<input id=project oninput="$('deploy').hidden=true"></label>
+<label>apiKey веб-приложения<input id=api oninput="$('deploy').hidden=true"></label>
+<label>authDomain<input id=domain placeholder="project-id.firebaseapp.com" oninput="$('deploy').hidden=true"></label>
+<label>UID пользователя из Authentication<input id=uid oninput="$('deploy').hidden=true"></label>
+<button onclick="makeCloud()">Подготовить файл и правила</button>
+<div id=deploy hidden><p>Для отдельной новой базы скопируй правила в Firestore → Rules и нажми Publish. Не заменяй правила других приложений.</p><pre id=rules></pre><button id=grab>Скачать config.js</button>
+<p>Помести config.js рядом с index.html в корне GitHub Pages. Не загружай туда JSON прогресса. После обновления первым войди с телефона в том же браузере. Согласись на перенос и дождись отметки «Синхронизировано». Затем войди с ПК и Mac под той же учётной записью.</p></div></details></div>
 <form id=login hidden><p>Войди в свой учебный аккаунт. Прогресс и заметки будут храниться в Firebase.</p><div class=row><input type=email id=mail autocomplete=username required placeholder="Электронная почта"><input type=password id=pwd autocomplete=current-password required placeholder="Пароль"><button class=primary>Войти</button></div></form>
 <div id=connected hidden><p id=account></p><div class=row><button onclick="syncNow()">Обновить сейчас</button><button id=exitCloud>Выйти</button></div></div></article>
 
@@ -354,7 +372,7 @@ function clean(q){
  if(!/^(0|[1-9]\d*)$/.test(i)||+i>=total||!d||typeof d!=='object')throw Error();
  days[i]={text:String(d.text??''),ok:d.ok===true,step:[1,2,3].includes(d.step)?d.step:0}
  }
- return {days}
+ return {days,drills:Object.fromEntries(drills.filter(([n])=>q.drills?.[n]===true).map(([n])=>[n,true]))}
 }
 function backup(){
  const a=document.createElement('a');
@@ -379,15 +397,63 @@ async function copyTask(){
  catch{window.prompt('Скопируй задание вручную',text)}
 }
 
+const drills=[
+[1,'Баланс и средства','Баланс 780. Открытый результат сначала −46, затем +12. Закрытий и переводов нет.',['Средства сначала','Средства потом','Баланс в конце'],[734,792,780],'К одной и той же базе прибавь открытый результат каждого момента.'],
+[6,'Чистая позиция','Покупки 0,06 и 0,03, продажа 0,07. При неизменном спреде 1 лот содержит 100 единиц.',['Чистая покупка в лотах','Прибыль при росте цены на 5'],[0.02,10],'0,09 − 0,07 = 0,02 лота. Две единицы по 5 дают 10.'],
+[7,'Нетто и брутто','Портфель A содержит покупку 0,04. В B покупка 0,11 и продажа 0,07 одного инструмента.',['A · нетто','A · брутто','B · нетто','B · брутто'],[.04,.04,.04,.18],'Нетто учитывает направление. Брутто складывает объёмы без знака.'],
+[8,'Изменение чувствительности','Куплено 0,09 лота, продано 0,06. Закрыли 0,02 продажи. Введи множитель с точностью до сотых.',['Нетто до','Нетто после','Во сколько раз выросла чувствительность'],[.03,.05,1.67],'Остаток продажи 0,04. После операции 0,05 / 0,03 ≈ 1,67.'],
+[9,'Расходы на перенос','Четыре одинаковых переноса без повышенных множителей. За каждый списали 1,40 и начислили 0,25. Введи суммы списания без минуса.',['За один перенос','За четыре'],[1.15,4.6],'1,40 − 0,25 = 1,15. Умножаем только при одинаковых ставках и числе дней.'],
+[10,'От лота к деньгам','Учебный линейный контракт на 100 единиц. Куплено 0,09, продано 0,07. Закрыли 0,03 продажи. Сравни потери от последующего падения на 8 в двух вариантах. Убытки вводи по модулю.',['Единиц до','Потеря до','Единиц после','Потеря после'],[2,16,5,40],'Из лотов получаем единицы умножением на 100. Затем умножаем на движение цены 8.'],
+[16,'База потерь','Два счёта потеряли по 60. До убытка на первом было 300, на втором 750.',['Потеря первого, %','Потеря второго, %'],[20,8],'Делим 60 отдельно на 300 и на 750, затем умножаем на 100.'],
+[17,'Пополнение и убыток','Капитал упал с 1500 до 1050. Внесли 100. Суммы потерь вводи по модулю.',['Осталось до цели 1500','Потеря от операций'],[350,450],'После перевода на счёте 1150. Перевод не меняет потери 1500 − 1050.'],
+[20,'Восстановление','Из 800 потеряно 25%, потом получено 25% на остаток. Рост для восстановления с минимума округли до сотых.',['Минимум','Итог','Разрыв до 800','Рост от минимума до 800, %'],[600,750,50,33.33],'После 600 получаем 750. Для возврата с 600 к 800 нужен рост 200 / 600 × 100.'],
+[31,'Момент подтверждения','High по порядку равны 31, 37, 35, 36. Строгая вершина требует по одному меньшему соседу с двух сторон. Бары считаем с единицы.',['Цена вершины','Номер бара вершины','На закрытии какого бара она подтверждена'],[37,2,3],'Пик на втором баре. Нужен закрытый третий бар, чтобы сравнить с 35.'],
+[61,'Число движений','Точки 40 → 48 → 44 → 60 → 52 → 65. Посчитай все переходы и отдельно участки роста.',['Всего движений','Вверх'],[5,3],'Шесть точек образуют пять ходов. Нечётные ходы идут вверх.'],
+[62,'Начала снижений','Ряд 160 → 140 → 152 → 129 → 136 → 120. Для каждого падения укажи только начальную цену.',['Первое снижение','Второе снижение','Третье снижение'],[160,152,136],'Сравни соседние точки и выпиши левую цену каждой убывающей пары.'],
+[63,'Две базы отката','Цена прошла 30 → 50 → 45 → 55 → 50. Измерь каждый откат относительно непосредственно предшествующего роста.',['Первый откат, %','Второй откат, %'],[25,50],'Оба отката по 5. Первый возвращает 5 из 20, второй 5 из 10.'],
+[64,'Проверка импульса','Разметка начинается с 80 → 95 → 77 → 110. Проверь вторую волну.',['Цена старта первой','Минимум второй','На сколько минимум ниже старта'],[80,77,3],'77 ниже 80 на 3. Этот вариант 1–2 нарушен до последующего роста.']
+];
+function practiceLab(i=drills.findIndex(([n])=>!db.drills?.[n])){
+ if(i<0)i=0;
+ const [n,name,q,fields]=drills[i],count=drills.filter(([k])=>db.drills?.[k]).length;
+ app.innerHTML='<article class=lesson><div class=bar>'+btn('← К уроку '+(lesson+1),'showLesson()')+'<small>Решено '+count+' из '+drills.length+'</small></div><div class=kicker>Тренажёр · '+(i+1)+' / 14 · Урок '+n+'</div><h2>'+name+'</h2><p>'+q+'</p><form id=calc>'+fields.map((s,j)=>'<label class=entry>'+s+'<input inputmode=decimal autocomplete=off required id=v'+j+' placeholder="Ответ"></label>').join('')+'<button class=primary>Проверить</button></form><div id=result aria-live=polite></div><details><summary>Все задачи</summary>'+drills.map(([k,name],j)=>btn((db.drills?.[k]?'✓ ':'')+k+' · '+name,'practiceLab('+j+')','choice')).join('')+'</details></article>';
+ $('calc').onsubmit=e=>{e.preventDefault();gradeDrill(i)};window.scrollTo(0,0)
+}
+function gradeDrill(i){
+ const [n,name,q,fields,answers,why]=drills[i],bad=[];
+ answers.forEach((a,j)=>{
+ const input=$('v'+j),s=input.value.trim().replace(',','.').replace(/%$/,'').trim();
+ const ok=/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(s)&&Math.abs(Number(s)-a)<.000001;
+ input.setAttribute('aria-invalid',String(!ok));if(!ok)bad.push(fields[j])
+ });
+ if(bad.length){$('result').innerHTML='<p>Пересчитай поля «'+bad.join('», «')+'».</p><details class=review><summary>Подсказка</summary><p>'+why+'</p></details>';return}
+ (db.drills??={})[n]=true;save(true);
+ const nextItem=drills.findIndex(([k])=>!db.drills[k]);
+ $('result').innerHTML='<div class=example><b>Верно · '+drills.filter(([k])=>db.drills[k]).length+' из 14</b><p>'+why+'</p></div>'+(nextItem<0?btn('К курсу','showLesson()'):btn('Следующая задача →','practiceLab('+nextItem+')','primary'))
+}
+
+function cloudFiles(project,apiKey,authDomain,uid){
+ if(!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(project)||!/^[A-Za-z0-9_-]{20,100}$/.test(apiKey)||authDomain!==project+'.firebaseapp.com'||!/^[a-zA-Z0-9_-]{10,128}$/.test(uid))throw Error();
+ return {file:'const config = '+JSON.stringify({projectId:project,apiKey,authDomain},null,2)+';\nconst ownerUID = '+JSON.stringify(uid)+';\n',
+ rules:"rules_version = '2';\nservice cloud.firestore {\n  match /databases/{database}/documents {\n    match /academy/{uid} {\n      allow get, create, update: if request.auth != null\n        && request.auth.uid == uid\n        && uid == '"+uid+"';\n    }\n  }\n}"}
+}
+function makeCloud(){
+ try{
+ const {file,rules}=cloudFiles(...['project','api','domain','uid'].map(id=>$(id).value.trim()));
+ $('rules').textContent=rules;$('deploy').hidden=false;
+ $('grab').onclick=()=>{const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([file],{type:'text/javascript'}));link.download='config.js';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000)}
+ }catch{$('deploy').hidden=true;toast('Проверь все четыре поля. Для authDomain нужен стандартный домен проекта без https://')}
+}
+
 </script><script>
 let client,auth,ref,userKey,base={days:{},current:null},busy=false,again=false,timeout,seq=0;
 const statusText=t=>$('syncState').textContent=t;
 const norm=q=>({...clean(q),current:Number.isInteger(q.current)&&q.current>=0&&q.current<lessons.length?q.current:null});
 function combine(a,b,c){
- const out={days:{},current:b.current!==a.current?b.current:c.current??b.current};
+ const out={days:{},drills:{...c.drills,...b.drills},current:b.current!==a.current?b.current:c.current??b.current};
  for(const i of new Set([...Object.keys(b.days),...Object.keys(c.days)])){
  const x=a.days[i]||{},y=b.days[i]||{},z=c.days[i]||{};
- let text=!b.days[i]?z.text:!c.days[i]?y.text:y.text===x.text?z.text:y.text;
+ let text=!b.days[i]?z.text:!c.days[i]?y.text:y.text===(x.text??'')?z.text:y.text;
  if(y.text&&z.text&&y.text!==z.text&&y.text!==x.text&&z.text!==x.text)
  text=z.text+'\n\n—— Другая версия ——\n'+y.text;
  const ok=!!(y.ok||z.ok);
@@ -399,8 +465,8 @@ function persist(){
  try{localStorage.setItem(userKey||key,JSON.stringify(userKey?{db,base}:db));return true}
  catch{toast('Не удалось сохранить на устройстве. Скачай копию.');return false}
 }
-function save(){
- db.current=db.days[lesson]?.ok?(lesson+1<total&&!db.days[lesson+1]?.ok?lesson+1:next()):lesson;seq++;
+function save(drillOnly=false){
+ if(!drillOnly)db.current=db.days[lesson]?.ok?(lesson+1<total&&!db.days[lesson+1]?.ok?lesson+1:next()):lesson;seq++;
  persist();if(userKey){statusText('Сохраняю…');clearTimeout(timeout);timeout=setTimeout(syncNow,700)}
 }
 function resume(){lesson=db.current??next();showLesson()}
@@ -421,7 +487,7 @@ async function syncNow(){
  const changed=JSON.stringify(local)!==JSON.stringify(result);
  db=result;
  if(changed){
- if($('note')&&document.activeElement===$('note')){
+ if(document.getElementById('calc')?.tagName==='FORM'){toast('Прогресс обновлён. Задачу можно закончить.')}else if($('note')&&document.activeElement===$('note')){
  $('note').value=db.days[lesson]?.text||'';
  toast('Записи обновлены. Проверь заметку.');
  }else resume()
